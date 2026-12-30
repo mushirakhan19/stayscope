@@ -1,0 +1,853 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'mushirakhan85@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // Entity validation blueprints (never reference resource/existing/diff inside these helpers)
+    function isValidUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'savedPropertyIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'targetCity', 'intakeTerm', 'savedPropertyIds', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidString(data.email, 5, 160)
+        && isValidString(data.displayName, 1, 120)
+        && data.role in ['student', 'supply', 'admin']
+        && isValidOptionalString(data, 'targetCity', 80)
+        && isValidOptionalString(data, 'intakeTerm', 40)
+        && data.savedPropertyIds is list
+        && data.savedPropertyIds.size() <= 30
+        && (data.savedPropertyIds.size() == 0 || data.savedPropertyIds[0] is string)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPartner(data) {
+      return data.keys().hasAll(['ownerId', 'partnerType', 'organizationName', 'contactName', 'contactEmail', 'phone', 'city', 'country', 'portfolioSize', 'status', 'commissionRatePct', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'partnerType', 'organizationName', 'contactName', 'contactEmail', 'phone', 'city', 'country', 'website', 'portfolioSize', 'status', 'notes', 'commissionRatePct', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.partnerType in ['supply']
+        && isValidString(data.organizationName, 2, 140)
+        && isValidString(data.contactName, 2, 100)
+        && isValidString(data.contactEmail, 5, 160)
+        && isValidString(data.phone, 6, 30)
+        && isValidString(data.city, 2, 80)
+        && isValidString(data.country, 2, 60)
+        && isValidOptionalString(data, 'website', 200)
+        && isValidString(data.portfolioSize, 1, 40)
+        && data.status in ['pending', 'approved', 'rejected']
+        && isValidOptionalString(data, 'notes', 500)
+        && data.commissionRatePct is number && data.commissionRatePct >= 0 && data.commissionRatePct <= 25
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProperty(data) {
+      return data.keys().hasAll([
+          'ownerId', 'providerName', 'title', 'city', 'country', 'neighborhood',
+          'nearestUniversity', 'walkMinutes', 'roomType', 'currency', 'weeklyRent',
+          'depositWeeks', 'bookingFee', 'billsIncluded', 'estimatedMonthlyUtilities',
+          'cancellationPolicy', 'visaRefundPolicy', 'guarantorRequired', 'installmentsAllowed',
+          'availableUnits', 'totalUnits', 'intakeLabel', 'contractWeeks', 'commissionPct',
+          'imageUrl', 'summary', 'amenities', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'providerName', 'title', 'city', 'country', 'neighborhood',
+          'nearestUniversity', 'walkMinutes', 'roomType', 'currency', 'weeklyRent',
+          'depositWeeks', 'depositDisclosed', 'bookingFee', 'bookingFeeDisclosed',
+          'additionalFeesNote', 'missingCosts', 'billsIncluded', 'estimatedMonthlyUtilities',
+          'cancellationPolicy', 'visaRefundPolicy', 'guarantorRequired', 'installmentsAllowed',
+          'availableUnits', 'totalUnits', 'availabilityStatus', 'lastConfirmedDate',
+          'intakeLabel', 'contractWeeks', 'commissionPct',
+          'imageUrl', 'summary', 'amenities', 'status',
+          'verificationStatus', 'verifiedAt', 'lastInfoUpdatedDate',
+          'distanceSource', 'internetInfo', 'laundryInfo', 'kitchenInfo',
+          'roomFacilities', 'buildingFacilities', 'contractConditions', 'gallery',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidString(data.providerName, 2, 120)
+        && isValidString(data.title, 3, 120)
+        && isValidString(data.city, 2, 60)
+        && isValidString(data.country, 2, 60)
+        && isValidString(data.neighborhood, 2, 80)
+        && isValidString(data.nearestUniversity, 2, 120)
+        && data.walkMinutes is number && data.walkMinutes >= 1 && data.walkMinutes <= 120
+        && data.roomType in ['studio', 'ensuite', 'shared', 'apartment']
+        && data.currency in ['GBP', 'EUR', 'CAD', 'AUD']
+        && data.weeklyRent is number && data.weeklyRent >= 50 && data.weeklyRent <= 2500
+        && data.depositWeeks is number && data.depositWeeks >= 0 && data.depositWeeks <= 16
+        && (!('depositDisclosed' in data) || data.depositDisclosed is bool)
+        && data.bookingFee is number && data.bookingFee >= 0 && data.bookingFee <= 2000
+        && (!('bookingFeeDisclosed' in data) || data.bookingFeeDisclosed is bool)
+        && isValidOptionalString(data, 'additionalFeesNote', 300)
+        && (!('missingCosts' in data) || (data.missingCosts is list && data.missingCosts.size() <= 6 && (data.missingCosts.size() == 0 || data.missingCosts[0] is string)))
+        && data.billsIncluded is bool
+        && data.estimatedMonthlyUtilities is number && data.estimatedMonthlyUtilities >= 0 && data.estimatedMonthlyUtilities <= 1500
+        && isValidString(data.cancellationPolicy, 5, 300)
+        && data.visaRefundPolicy is bool
+        && data.guarantorRequired is bool
+        && data.installmentsAllowed is bool
+        && data.availableUnits is number && data.availableUnits >= 0 && data.availableUnits <= 500
+        && data.totalUnits is number && data.totalUnits >= 1 && data.totalUnits <= 500
+        && data.availableUnits <= data.totalUnits
+        && (!('availabilityStatus' in data) || data.availabilityStatus in ['available', 'limited', 'unconfirmed'])
+        && isValidOptionalString(data, 'lastConfirmedDate', 40)
+        && isValidString(data.intakeLabel, 2, 60)
+        && data.contractWeeks is number && data.contractWeeks >= 4 && data.contractWeeks <= 60
+        && data.commissionPct is number && data.commissionPct >= 0 && data.commissionPct <= 20
+        && data.imageUrl is string && data.imageUrl.size() <= 400
+        && isValidString(data.summary, 10, 600)
+        && data.amenities is list && data.amenities.size() <= 12
+        && (data.amenities.size() == 0 || data.amenities[0] is string)
+        && data.status in ['pending', 'approved', 'rejected', 'archived']
+        && (!('verificationStatus' in data) || data.verificationStatus in ['not_submitted', 'under_review', 'verified', 'changes_required', 'rejected'])
+        && isValidOptionalString(data, 'verifiedAt', 40)
+        && isValidOptionalString(data, 'lastInfoUpdatedDate', 40)
+        && isValidOptionalString(data, 'distanceSource', 200)
+        && isValidOptionalString(data, 'internetInfo', 240)
+        && isValidOptionalString(data, 'laundryInfo', 240)
+        && isValidOptionalString(data, 'kitchenInfo', 240)
+        && (!('roomFacilities' in data) || (data.roomFacilities is list && data.roomFacilities.size() <= 12 && (data.roomFacilities.size() == 0 || data.roomFacilities[0] is string)))
+        && (!('buildingFacilities' in data) || (data.buildingFacilities is list && data.buildingFacilities.size() <= 12 && (data.buildingFacilities.size() == 0 || data.buildingFacilities[0] is string)))
+        && isValidOptionalString(data, 'contractConditions', 400)
+        && (!('gallery' in data) || (data.gallery is list && data.gallery.size() <= 12 && (data.gallery.size() == 0 || data.gallery[0] is map)))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidVerification(data, propertyId) {
+      return data.keys().hasAll([
+          'propertyId', 'ownerId', 'propertyTitle', 'providerName', 'city', 'country',
+          'status', 'supportingDocuments', 'history', 'submittedAt', 'lastUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'propertyId', 'ownerId', 'propertyTitle', 'providerName', 'city', 'country',
+          'status', 'submissionNotes', 'adminFeedback', 'supportingDocuments', 'history',
+          'submittedAt', 'lastUpdatedAt', 'reviewedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.propertyId == propertyId
+        && isValidId(data.propertyId)
+        && isValidId(data.ownerId)
+        && isValidString(data.propertyTitle, 2, 120)
+        && isValidString(data.providerName, 2, 120)
+        && isValidString(data.city, 2, 60)
+        && isValidString(data.country, 2, 60)
+        && data.status in ['not_submitted', 'under_review', 'verified', 'changes_required', 'rejected']
+        && isValidOptionalString(data, 'submissionNotes', 600)
+        && isValidOptionalString(data, 'adminFeedback', 600)
+        && data.supportingDocuments is list && data.supportingDocuments.size() <= 8
+        && (data.supportingDocuments.size() == 0 || data.supportingDocuments[0] is map)
+        && data.history is list && data.history.size() >= 1 && data.history.size() <= 30
+        && data.history[0] is map
+        && isValidString(data.submittedAt, 4, 40)
+        && isValidString(data.lastUpdatedAt, 4, 40)
+        && isValidOptionalString(data, 'reviewedAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRoom(data, propertyId) {
+      return data.keys().hasAll([
+          'propertyId', 'ownerId', 'label', 'roomType', 'sizeSqm', 'weeklyRent',
+          'availableUnits', 'totalUnits', 'contractWeeks', 'floorBand', 'intakeLabel', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'propertyId', 'ownerId', 'label', 'roomType', 'sizeSqm', 'weeklyRent',
+          'availableUnits', 'totalUnits', 'contractWeeks', 'floorBand', 'intakeLabel',
+          'roomStatus', 'lastUpdatedDate', 'updatedAt'
+        ])
+        && data.propertyId == propertyId
+        && isValidId(data.propertyId)
+        && isValidId(data.ownerId)
+        && isValidString(data.label, 2, 100)
+        && data.roomType in ['studio', 'ensuite', 'shared', 'apartment']
+        && data.sizeSqm is number && data.sizeSqm >= 8 && data.sizeSqm <= 200
+        && data.weeklyRent is number && data.weeklyRent >= 50 && data.weeklyRent <= 2500
+        && data.availableUnits is number && data.availableUnits >= 0 && data.availableUnits <= 200
+        && data.totalUnits is number && data.totalUnits >= 1 && data.totalUnits <= 200
+        && data.availableUnits <= data.totalUnits
+        && data.contractWeeks is number && data.contractWeeks >= 4 && data.contractWeeks <= 60
+        && isValidString(data.floorBand, 2, 40)
+        && isValidString(data.intakeLabel, 2, 60)
+        && (!('roomStatus' in data) || data.roomStatus in ['available', 'limited', 'unconfirmed', 'sold_out'])
+        && isValidOptionalString(data, 'lastUpdatedDate', 40)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEnquiry(data) {
+      return data.keys().hasAll([
+          'studentId', 'studentName', 'studentEmail', 'studentPhone', 'propertyId',
+          'propertyOwnerId', 'propertyTitle', 'propertyCity', 'roomLabel', 'intakeTerm',
+          'budgetWeekly', 'currency', 'university', 'visaStatus', 'message', 'status',
+          'statusHistory', 'submittedDate', 'lastUpdatedDate', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'studentId', 'studentName', 'studentEmail', 'studentPhone', 'propertyId',
+          'propertyOwnerId', 'propertyTitle', 'propertyCity', 'roomLabel', 'intakeTerm',
+          'budgetWeekly', 'currency', 'university', 'visaStatus', 'message', 'status',
+          'providerNote', 'statusHistory', 'submittedDate', 'lastUpdatedDate', 'viewedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.studentId)
+        && isValidString(data.studentName, 2, 100)
+        && isValidString(data.studentEmail, 5, 160)
+        && isValidString(data.studentPhone, 6, 30)
+        && isValidId(data.propertyId)
+        && isValidId(data.propertyOwnerId)
+        && isValidString(data.propertyTitle, 2, 120)
+        && isValidString(data.propertyCity, 2, 60)
+        && isValidString(data.roomLabel, 2, 100)
+        && isValidString(data.intakeTerm, 2, 60)
+        && data.budgetWeekly is number && data.budgetWeekly >= 50 && data.budgetWeekly <= 3000
+        && data.currency in ['GBP', 'EUR', 'CAD', 'AUD']
+        && isValidString(data.university, 2, 120)
+        && data.visaStatus in ['applied', 'approved', 'planning']
+        && data.message is string && data.message.size() <= 1000
+        && data.status in ['submitted', 'viewed', 'replied', 'follow_up_needed', 'closed']
+        && isValidOptionalString(data, 'providerNote', 500)
+        && data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 30
+        && data.statusHistory[0] is map
+        && isValidString(data.submittedDate, 4, 40)
+        && isValidString(data.lastUpdatedDate, 4, 40)
+        && isValidOptionalString(data, 'viewedAt', 40)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // V6 Booking Request validation blueprint
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'referenceId', 'studentId', 'studentName', 'studentEmail', 'studentPhone',
+          'propertyId', 'propertyOwnerId', 'propertyTitle', 'propertyCity', 'propertyCountry',
+          'providerName', 'roomLabel', 'roomType', 'moveInDate', 'occupants', 'currency',
+          'billsIncluded', 'cancellationPolicy', 'status', 'statusHistory',
+          'submittedAt', 'lastUpdatedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.studentId)
+        && isValidId(data.propertyId)
+        && isValidId(data.propertyOwnerId)
+        && isValidString(data.referenceId, 4, 32)
+        && isValidString(data.studentName, 2, 100)
+        && isValidString(data.studentEmail, 5, 160)
+        && isValidString(data.studentPhone, 6, 30)
+        && isValidString(data.propertyTitle, 2, 120)
+        && isValidString(data.roomLabel, 1, 100)
+        && data.roomType in ['studio', 'ensuite', 'shared', 'apartment']
+        && data.occupants is number && data.occupants >= 1 && data.occupants <= 4
+        && data.currency in ['GBP', 'EUR', 'CAD', 'AUD']
+        && data.billsIncluded is bool
+        && data.status in [
+          'request_submitted', 'under_review', 'more_info_required', 'offer_sent',
+          'awaiting_student_decision', 'confirmed', 'rejected', 'cancelled', 'expired'
+        ]
+        && data.statusHistory is list && data.statusHistory.size() >= 1 && data.statusHistory.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // V7 Support Ticket validation blueprint
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll([
+          'ticketRef', 'bookingId', 'bookingRef', 'studentId', 'studentName',
+          'propertyId', 'propertyOwnerId', 'propertyTitle', 'category', 'title',
+          'description', 'preferredContact', 'status', 'messages',
+          'createdAtIso', 'lastUpdatedIso', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.studentId)
+        && isValidId(data.bookingId)
+        && isValidId(data.propertyId)
+        && isValidId(data.propertyOwnerId)
+        && isValidString(data.ticketRef, 4, 32)
+        && data.category in [
+          'check_in', 'room_mismatch', 'facilities_maintenance',
+          'payment_billing', 'contract_docs', 'cancellation_refund', 'general'
+        ]
+        && isValidString(data.title, 3, 140)
+        && isValidString(data.description, 5, 1500)
+        && data.status in [
+          'open', 'assigned', 'in_progress', 'waiting_for_student',
+          'waiting_for_provider', 'resolved', 'closed'
+        ]
+        && data.messages is list && data.messages.size() >= 1 && data.messages.size() <= 50
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // V8 Verified Review validation blueprint
+    function isValidReview(data, reviewId) {
+      return data.keys().hasAll([
+          'bookingId', 'bookingRef', 'propertyId', 'propertyOwnerId', 'propertyTitle',
+          'studentId', 'reviewerDisplayName', 'isAnonymous', 'verificationLabel',
+          'overallRating', 'roomAccuracy', 'cleanliness', 'facilities',
+          'locationExperience', 'communicationSupport', 'valueForMoney',
+          'comment', 'status', 'moderationHistory', 'submittedAt', 'lastUpdatedAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.bookingId == reviewId
+        && isValidId(data.studentId)
+        && isValidId(data.propertyId)
+        && isValidId(data.propertyOwnerId)
+        && data.verificationLabel in ['Verified Stay', 'Verified Booking']
+        && data.overallRating is number && data.overallRating >= 1 && data.overallRating <= 5
+        && data.roomAccuracy is number && data.roomAccuracy >= 1 && data.roomAccuracy <= 5
+        && data.cleanliness is number && data.cleanliness >= 1 && data.cleanliness <= 5
+        && data.facilities is number && data.facilities >= 1 && data.facilities <= 5
+        && data.locationExperience is number && data.locationExperience >= 1 && data.locationExperience <= 5
+        && data.communicationSupport is number && data.communicationSupport >= 1 && data.communicationSupport <= 5
+        && data.valueForMoney is number && data.valueForMoney >= 1 && data.valueForMoney <= 5
+        && data.comment is string && data.comment.size() <= 1500
+        && data.status in ['draft', 'submitted', 'under_review', 'published', 'changes_requested', 'rejected', 'hidden']
+        && data.moderationHistory is list && data.moderationHistory.size() >= 1 && data.moderationHistory.size() <= 30
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // V9 Notification validation blueprint
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+          'dedupeKey', 'recipientId', 'recipientRole', 'category', 'title',
+          'message', 'targetScreen', 'read', 'createdAtIso', 'deliveryChannel', 'createdAt'
+        ])
+        && isValidId(data.recipientId)
+        && data.recipientRole in ['student', 'supply', 'admin']
+        && data.category in ['enquiries', 'bookings', 'support', 'reviews', 'verification']
+        && isValidString(data.title, 2, 120)
+        && isValidString(data.message, 2, 400)
+        && data.read is bool
+        && data.deliveryChannel == 'in_app'
+        && data.createdAt is timestamp;
+    }
+
+    // V10 Analytics Event validation blueprint (pseudonymous, zero PII)
+    function isValidAnalyticsEvent(data) {
+      return data.keys().hasAll([
+          'dedupeKey', 'eventName', 'actorPseudoId', 'userRole', 'sessionId', 'timestamp', 'createdAt'
+        ])
+        && data.eventName in [
+          'search_performed', 'property_viewed', 'property_saved', 'property_compared',
+          'enquiry_submitted', 'booking_request_submitted', 'booking_offer_viewed',
+          'booking_offer_responded', 'booking_confirmed', 'support_ticket_created', 'review_submitted'
+        ]
+        && isValidString(data.actorPseudoId, 3, 64)
+        && data.userRole in ['student', 'supply', 'admin', 'guest']
+        && isValidString(data.sessionId, 3, 64)
+        && data.createdAt is timestamp;
+    }
+
+    // Connection check document (non-PII empty read)
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list, write: if false;
+    }
+
+    // Admin marker collection (managed out-of-band; readable by owner or admin)
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list, write: if false;
+    }
+
+    // Users collection (PII isolated)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(userId) && isValidUser(incoming(), userId)
+        && request.auth.uid == userId
+        && incoming().role != 'admin'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(userId) && isValidUser(incoming(), userId) && (
+        (isAdmin() && incoming().uid == existing().uid && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time) ||
+        (request.auth.uid == userId
+          && incoming().uid == existing().uid
+          && incoming().email == existing().email
+          && incoming().role == existing().role
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'targetCity', 'intakeTerm', 'savedPropertyIds', 'updatedAt']))
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Partners collection (Supply & Demand registrations)
+    match /partners/{partnerId} {
+      allow get: if isSignedIn() && isValidId(partnerId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(partnerId) && isValidPartner(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (isAdmin() || (incoming().status == 'pending' && incoming().commissionRatePct == 0));
+      allow update: if isVerified() && isValidId(partnerId) && isValidPartner(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().partnerType == existing().partnerType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'commissionRatePct', 'updatedAt'])) ||
+          (existing().ownerId == request.auth.uid
+            && existing().status != 'rejected'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['organizationName', 'contactName', 'phone', 'city', 'country', 'website', 'portfolioSize', 'updatedAt']))
+        );
+      allow delete: if isAdmin();
+    }
+
+    // Properties collection (publicly readable only when approved; zero PII)
+    match /properties/{propertyId} {
+      allow get: if isValidId(propertyId) && (
+        existing().status == 'approved' ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
+      allow list: if existing().status == 'approved' || (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()));
+      allow create: if isVerified() && isValidId(propertyId) && isValidProperty(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (!('verificationStatus' in incoming()) || incoming().verificationStatus == 'not_submitted')
+        && !('verifiedAt' in incoming())
+        && (
+          (isAdmin() && incoming().ownerId == request.auth.uid) ||
+          (incoming().ownerId == request.auth.uid && incoming().status == 'pending')
+        );
+      allow update: if isVerified() && isValidId(propertyId) && isValidProperty(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'providerName', 'title', 'city', 'country', 'neighborhood', 'nearestUniversity',
+            'walkMinutes', 'roomType', 'currency', 'weeklyRent', 'depositWeeks', 'depositDisclosed',
+            'bookingFee', 'bookingFeeDisclosed', 'additionalFeesNote', 'missingCosts',
+            'billsIncluded', 'estimatedMonthlyUtilities', 'cancellationPolicy', 'visaRefundPolicy',
+            'guarantorRequired', 'installmentsAllowed', 'availableUnits', 'totalUnits',
+            'availabilityStatus', 'lastConfirmedDate',
+            'intakeLabel', 'contractWeeks', 'commissionPct', 'imageUrl', 'summary', 'amenities',
+            'status', 'verificationStatus', 'verifiedAt', 'lastInfoUpdatedDate',
+            'distanceSource', 'internetInfo', 'laundryInfo', 'kitchenInfo',
+            'roomFacilities', 'buildingFacilities', 'contractConditions', 'gallery',
+            'updatedAt'
+          ])) ||
+          (existing().ownerId == request.auth.uid
+            && existing().status != 'archived'
+            && (!incoming().diff(existing()).affectedKeys().hasAny(['verifiedAt']))
+            && (
+              !incoming().diff(existing()).affectedKeys().hasAny(['verificationStatus']) ||
+              incoming().verificationStatus == 'under_review'
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'providerName', 'title', 'city', 'country', 'neighborhood', 'nearestUniversity',
+              'walkMinutes', 'roomType', 'currency', 'weeklyRent', 'depositWeeks', 'depositDisclosed',
+              'bookingFee', 'bookingFeeDisclosed', 'additionalFeesNote', 'missingCosts',
+              'billsIncluded', 'estimatedMonthlyUtilities', 'cancellationPolicy', 'visaRefundPolicy',
+              'guarantorRequired', 'installmentsAllowed', 'availableUnits', 'totalUnits',
+              'availabilityStatus', 'lastConfirmedDate',
+              'intakeLabel', 'contractWeeks', 'imageUrl', 'summary', 'amenities',
+              'verificationStatus', 'lastInfoUpdatedDate',
+              'distanceSource', 'internetInfo', 'laundryInfo', 'kitchenInfo',
+              'roomFacilities', 'buildingFacilities', 'contractConditions', 'gallery',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(propertyId);
+
+      // Room inventory subcollection with Master Gate on parent property
+      match /rooms/{roomId} {
+        allow get: if isValidId(propertyId) && isValidId(roomId) && (
+          get(/databases/$(database)/documents/properties/$(propertyId)).data.status == 'approved' ||
+          (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()))
+        );
+        allow list: if isValidId(propertyId) && (
+          get(/databases/$(database)/documents/properties/$(propertyId)).data.status == 'approved' ||
+          (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()))
+        );
+        allow create: if isVerified() && isValidId(propertyId) && isValidId(roomId)
+          && isValidRoom(incoming(), propertyId)
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/properties/$(propertyId))
+          && (
+            isAdmin() ||
+            (incoming().ownerId == request.auth.uid && get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == request.auth.uid)
+          );
+        allow update: if isVerified() && isValidId(propertyId) && isValidId(roomId)
+          && isValidRoom(incoming(), propertyId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().propertyId == existing().propertyId
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == request.auth.uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'label', 'roomType', 'sizeSqm', 'weeklyRent', 'availableUnits', 'totalUnits',
+                'contractWeeks', 'floorBand', 'intakeLabel', 'roomStatus', 'lastUpdatedDate', 'updatedAt'
+              ]))
+          );
+        allow delete: if isVerified() && isValidId(propertyId) && isValidId(roomId) && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == request.auth.uid
+        );
+      }
+    }
+
+    // Student enquiries (PII strictly scoped: student own, property owner own, admin all)
+    match /enquiries/{enquiryId} {
+      allow get: if isSignedIn() && isValidId(enquiryId) && (
+        existing().studentId == request.auth.uid ||
+        existing().propertyOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().studentId == request.auth.uid ||
+        existing().propertyOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() && isValidId(enquiryId) && isValidEnquiry(incoming())
+        && incoming().studentId == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(incoming().propertyId));
+      allow update: if isVerified() && isValidId(enquiryId) && isValidEnquiry(incoming())
+        && incoming().studentId == existing().studentId
+        && incoming().propertyId == existing().propertyId
+        && incoming().propertyOwnerId == existing().propertyOwnerId
+        && incoming().submittedDate == existing().submittedDate
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'providerNote', 'statusHistory', 'lastUpdatedDate', 'viewedAt', 'updatedAt'])) ||
+          (existing().propertyOwnerId == request.auth.uid
+            && existing().status != 'closed'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'providerNote', 'statusHistory', 'lastUpdatedDate', 'viewedAt', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(enquiryId);
+    }
+
+    // V4 Private property verification submissions & supporting documents (NO student access)
+    match /verifications/{propertyId} {
+      allow get: if isSignedIn() && isValidId(propertyId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified() && isValidId(propertyId) && isValidVerification(incoming(), propertyId)
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'under_review'
+        && !('reviewedAt' in incoming())
+        && !('adminFeedback' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(propertyId))
+        && get(/databases/$(database)/documents/properties/$(propertyId)).data.ownerId == request.auth.uid;
+      allow update: if isVerified() && isValidId(propertyId) && isValidVerification(incoming(), propertyId)
+        && incoming().propertyId == existing().propertyId
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'adminFeedback', 'reviewedAt', 'lastUpdatedAt', 'history', 'updatedAt'
+          ])) ||
+          (existing().ownerId == request.auth.uid
+            && existing().status in ['not_submitted', 'changes_required', 'rejected', 'under_review']
+            && incoming().status == 'under_review'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'submissionNotes', 'supportingDocuments', 'history',
+              'submittedAt', 'lastUpdatedAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(propertyId);
+    }
+
+    // V6 Bookings collection (strictly scoped: student own, property owner own, admin all)
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (
+        existing().studentId == request.auth.uid ||
+        existing().propertyOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().studentId == request.auth.uid ||
+        existing().propertyOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() && isValidId(bookingId) && isValidBooking(incoming())
+        && incoming().studentId == request.auth.uid
+        && incoming().status == 'request_submitted'
+        && !('confirmationReference' in incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(incoming().propertyId));
+      allow update: if isVerified() && isValidId(bookingId) && isValidBooking(incoming())
+        && incoming().studentId == existing().studentId
+        && incoming().propertyId == existing().propertyId
+        && incoming().propertyOwnerId == existing().propertyOwnerId
+        && incoming().referenceId == existing().referenceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().statusHistory.size() >= existing().statusHistory.size()
+        && (
+          isAdmin() ||
+          (existing().propertyOwnerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'offer', 'confirmationReference', 'inventoryCheckedAt',
+              'stayCompleted', 'lastReason', 'statusHistory', 'lastUpdatedAt', 'updatedAt'
+            ])) ||
+          (existing().studentId == request.auth.uid
+            && incoming().status in ['awaiting_student_decision', 'rejected', 'cancelled']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'lastReason', 'statusHistory', 'lastUpdatedAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // V7 Post-Booking Support Tickets (strictly scoped: student own, property owner own, admin all)
+    match /supportTickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (
+        existing().studentId == request.auth.uid ||
+        existing().propertyOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().studentId == request.auth.uid ||
+        existing().propertyOwnerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow create: if isVerified() && isValidId(ticketId) && isValidSupportTicket(incoming())
+        && incoming().studentId == request.auth.uid
+        && incoming().status == 'open'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.studentId == request.auth.uid;
+      allow update: if isVerified() && isValidId(ticketId) && isValidSupportTicket(incoming())
+        && incoming().studentId == existing().studentId
+        && incoming().bookingId == existing().bookingId
+        && incoming().propertyId == existing().propertyId
+        && incoming().propertyOwnerId == existing().propertyOwnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().messages.size() >= existing().messages.size()
+        && (
+          isAdmin() ||
+          (existing().propertyOwnerId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'resolutionSummary', 'messages', 'lastUpdatedIso', 'updatedAt'
+            ])) ||
+          (existing().studentId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'messages', 'lastUpdatedIso', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // V8 Verified Reviews (public read ONLY when published; deterministic doc ID == bookingId prevents duplicates)
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        existing().status == 'published' ||
+        (isSignedIn() && (
+          existing().studentId == request.auth.uid ||
+          existing().propertyOwnerId == request.auth.uid ||
+          isAdmin()
+        ))
+      );
+      allow list: if existing().status == 'published' || (
+        isSignedIn() && (
+          existing().studentId == request.auth.uid ||
+          existing().propertyOwnerId == request.auth.uid ||
+          isAdmin()
+        )
+      );
+      allow create: if isVerified() && isValidId(reviewId) && isValidReview(incoming(), reviewId)
+        && incoming().studentId == request.auth.uid
+        && incoming().status == 'submitted'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/bookings/$(incoming().bookingId))
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.studentId == request.auth.uid
+        && get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.status == 'confirmed';
+      allow update: if isVerified() && isValidId(reviewId) && isValidReview(incoming(), reviewId)
+        && incoming().studentId == existing().studentId
+        && incoming().bookingId == existing().bookingId
+        && incoming().propertyId == existing().propertyId
+        && incoming().propertyOwnerId == existing().propertyOwnerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          // Provider can ONLY add one public response or report — CANNOT alter student rating/comment/status
+          (existing().propertyOwnerId == request.auth.uid
+            && existing().status == 'published'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'providerResponse', 'providerRespondedAt', 'reportedByProvider', 'reportReason', 'lastUpdatedAt', 'updatedAt'
+            ])) ||
+          // Student can edit only when changes_requested or draft, resetting status to submitted
+          (existing().studentId == request.auth.uid
+            && existing().status in ['draft', 'changes_requested']
+            && incoming().status == 'submitted'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'overallRating', 'roomAccuracy', 'cleanliness', 'facilities',
+              'locationExperience', 'communicationSupport', 'valueForMoney',
+              'comment', 'reviewerDisplayName', 'isAnonymous', 'status',
+              'moderationHistory', 'lastUpdatedAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // V9 In-app Notifications (strictly private to recipient and admin)
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        existing().recipientId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().recipientId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified() && isValidId(notificationId) && isValidNotification(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isVerified() && isValidId(notificationId)
+        && incoming().recipientId == existing().recipientId
+        && incoming().dedupeKey == existing().dedupeKey
+        && incoming().createdAt == existing().createdAt
+        && (existing().recipientId == request.auth.uid || isAdmin())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'readAtIso']);
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // V10 Pseudonymous Analytics Events (zero PII; read strictly admin or property owner)
+    match /analyticsEvents/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId) && (
+        isAdmin() || existing().ownerId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || existing().ownerId == request.auth.uid
+      );
+      allow create: if isVerified() && isValidId(eventId) && isValidAnalyticsEvent(incoming())
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // V11 Supply Partner Availability & Occupancy Calendar
+    function isValidMaintenanceBlock(data) {
+      return data.keys().hasAll([
+          'propertyId', 'ownerId', 'propertyTitle', 'roomLabel', 'unitsBlocked',
+          'startDate', 'endDate', 'reason', 'createdBy', 'createdAtIso', 'updatedAtIso',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.propertyId)
+        && isValidId(data.ownerId)
+        && isValidString(data.propertyTitle, 2, 120)
+        && isValidString(data.roomLabel, 1, 100)
+        && data.unitsBlocked is number && data.unitsBlocked >= 1 && data.unitsBlocked <= 500
+        && isValidString(data.startDate, 10, 10)
+        && isValidString(data.endDate, 10, 10)
+        && data.endDate >= data.startDate
+        && isValidString(data.reason, 2, 240)
+        && isValidOptionalString(data, 'internalNotes', 600)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAvailabilityHistory(data) {
+      return data.keys().hasAll([
+          'propertyId', 'ownerId', 'propertyTitle', 'roomLabel', 'dateRangeLabel',
+          'previousAvailable', 'newAvailable', 'totalInventory', 'changeType',
+          'updatedByUid', 'updatedByName', 'updatedAtIso', 'createdAt'
+        ])
+        && isValidId(data.propertyId)
+        && isValidId(data.ownerId)
+        && isValidString(data.propertyTitle, 2, 120)
+        && isValidString(data.roomLabel, 1, 100)
+        && data.previousAvailable is number && data.previousAvailable >= 0
+        && data.newAvailable is number && data.newAvailable >= 0
+        && data.totalInventory is number && data.totalInventory >= 0
+        && data.newAvailable <= data.totalInventory
+        && data.changeType in [
+          'manual_update', 'bulk_update', 'maintenance_created',
+          'maintenance_removed', 'booking_confirmed', 'booking_released'
+        ]
+        && data.createdAt is timestamp;
+    }
+
+    // Maintenance blocks are strictly private to the owning provider and admin (NO student access)
+    match /maintenanceBlocks/{blockId} {
+      allow get: if isSignedIn() && isValidId(blockId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified() && isValidId(blockId) && isValidMaintenanceBlock(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(incoming().propertyId))
+        && (
+          isAdmin() ||
+          (incoming().ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.ownerId == request.auth.uid)
+        );
+      allow update: if isVerified() && isValidId(blockId) && isValidMaintenanceBlock(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().propertyId == existing().propertyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().ownerId == request.auth.uid || isAdmin());
+      allow delete: if isVerified() && isValidId(blockId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+    }
+
+    // Availability update history (append-only audit trail; owner and admin only, NO student access)
+    match /availabilityHistory/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().ownerId == request.auth.uid || isAdmin()
+      );
+      allow create: if isVerified() && isValidId(entryId) && isValidAvailabilityHistory(incoming())
+        && incoming().updatedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/properties/$(incoming().propertyId))
+        && (
+          isAdmin() ||
+          (incoming().ownerId == request.auth.uid
+            && get(/databases/$(database)/documents/properties/$(incoming().propertyId)).data.ownerId == request.auth.uid)
+        );
+      allow update, delete: if false;
+    }
+  }
+}

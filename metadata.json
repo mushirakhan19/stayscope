@@ -1,0 +1,6 @@
+{
+  "name": "StayScope",
+  "description": "Accommodation discovery with clarity and transparency for Indian students moving abroad for higher education.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

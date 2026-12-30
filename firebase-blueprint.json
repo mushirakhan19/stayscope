@@ -1,0 +1,305 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated StayScope user profile with saved property IDs and preferences. PII isolated to owner and admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["student", "supply", "admin"] },
+        "targetCity": { "type": "string", "maxLength": 80 },
+        "intakeTerm": { "type": "string", "maxLength": 40 },
+        "savedPropertyIds": { "type": "array", "description": "Up to 30 saved property IDs" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "savedPropertyIds", "createdAt", "updatedAt"]
+    },
+    "PartnerApplication": {
+      "title": "PartnerApplication",
+      "description": "Supply partner (accommodation provider) onboarding registration.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "partnerType": { "type": "string", "enum": ["supply"] },
+        "organizationName": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "contactName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "contactEmail": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "phone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "website": { "type": "string", "maxLength": 200 },
+        "portfolioSize": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "notes": { "type": "string", "maxLength": 500 },
+        "commissionRatePct": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "partnerType", "organizationName", "contactName", "contactEmail", "phone", "city", "country", "portfolioSize", "status", "commissionRatePct", "createdAt", "updatedAt"]
+    },
+    "PropertyListing": {
+      "title": "PropertyListing",
+      "description": "Public student accommodation listing with V2.0 transparent cost clarity, missing cost markers, availability status, and confirmation timestamp. Contains no PII.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "providerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "neighborhood": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "nearestUniversity": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "walkMinutes": { "type": "number" },
+        "roomType": { "type": "string", "enum": ["studio", "ensuite", "shared", "apartment"] },
+        "currency": { "type": "string", "enum": ["GBP", "EUR", "CAD", "AUD"] },
+        "weeklyRent": { "type": "number" },
+        "depositWeeks": { "type": "number" },
+        "depositDisclosed": { "type": "boolean" },
+        "bookingFee": { "type": "number" },
+        "bookingFeeDisclosed": { "type": "boolean" },
+        "additionalFeesNote": { "type": "string", "maxLength": 300 },
+        "missingCosts": { "type": "array", "description": "Up to 6 undisclosed cost items" },
+        "billsIncluded": { "type": "boolean" },
+        "estimatedMonthlyUtilities": { "type": "number" },
+        "cancellationPolicy": { "type": "string", "minLength": 5, "maxLength": 300 },
+        "visaRefundPolicy": { "type": "boolean" },
+        "guarantorRequired": { "type": "boolean" },
+        "installmentsAllowed": { "type": "boolean" },
+        "availableUnits": { "type": "number" },
+        "totalUnits": { "type": "number" },
+        "availabilityStatus": { "type": "string", "enum": ["available", "limited", "unconfirmed"] },
+        "lastConfirmedDate": { "type": "string", "maxLength": 40 },
+        "intakeLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "contractWeeks": { "type": "number" },
+        "commissionPct": { "type": "number" },
+        "imageUrl": { "type": "string", "maxLength": 400 },
+        "summary": { "type": "string", "minLength": 10, "maxLength": 600 },
+        "amenities": { "type": "array", "description": "Up to 12 amenity labels" },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "archived"] },
+        "verificationStatus": { "type": "string", "enum": ["not_submitted", "under_review", "verified", "changes_required", "rejected"] },
+        "verifiedAt": { "type": "string", "maxLength": 40 },
+        "lastInfoUpdatedDate": { "type": "string", "maxLength": 40 },
+        "distanceSource": { "type": "string", "maxLength": 200 },
+        "internetInfo": { "type": "string", "maxLength": 240 },
+        "laundryInfo": { "type": "string", "maxLength": 240 },
+        "kitchenInfo": { "type": "string", "maxLength": 240 },
+        "roomFacilities": { "type": "array", "description": "Up to 12 room facility items" },
+        "buildingFacilities": { "type": "array", "description": "Up to 12 building facility items" },
+        "contractConditions": { "type": "string", "maxLength": 400 },
+        "gallery": { "type": "array", "description": "Up to 12 categorized property photo entries" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId", "providerName", "title", "city", "country", "neighborhood",
+        "nearestUniversity", "walkMinutes", "roomType", "currency", "weeklyRent",
+        "depositWeeks", "bookingFee", "billsIncluded", "estimatedMonthlyUtilities",
+        "cancellationPolicy", "visaRefundPolicy", "guarantorRequired", "installmentsAllowed",
+        "availableUnits", "totalUnits", "intakeLabel", "contractWeeks", "commissionPct",
+        "imageUrl", "summary", "amenities", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "RoomInventory": {
+      "title": "RoomInventory",
+      "description": "Room-type inventory row supporting quick multi-room updates and per-room freshness.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "roomType": { "type": "string", "enum": ["studio", "ensuite", "shared", "apartment"] },
+        "sizeSqm": { "type": "number" },
+        "weeklyRent": { "type": "number" },
+        "availableUnits": { "type": "number" },
+        "totalUnits": { "type": "number" },
+        "contractWeeks": { "type": "number" },
+        "floorBand": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "intakeLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "roomStatus": { "type": "string", "enum": ["available", "limited", "unconfirmed", "sold_out"] },
+        "lastUpdatedDate": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["propertyId", "ownerId", "label", "roomType", "sizeSqm", "weeklyRent", "availableUnits", "totalUnits", "contractWeeks", "floorBand", "intakeLabel", "updatedAt"]
+    },
+    "StudentEnquiry": {
+      "title": "StudentEnquiry",
+      "description": "Student accommodation enquiry containing contact PII restricted to student, property owner, and admin.",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "studentEmail": { "type": "string", "format": "email", "minLength": 5, "maxLength": 160 },
+        "studentPhone": { "type": "string", "minLength": 6, "maxLength": 30 },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyOwnerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "propertyCity": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "roomLabel": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "intakeTerm": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "budgetWeekly": { "type": "number" },
+        "currency": { "type": "string", "enum": ["GBP", "EUR", "CAD", "AUD"] },
+        "university": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "visaStatus": { "type": "string", "enum": ["applied", "approved", "planning"] },
+        "message": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["submitted", "viewed", "replied", "follow_up_needed", "closed"] },
+        "providerNote": { "type": "string", "maxLength": 500 },
+        "statusHistory": { "type": "array", "description": "Chronological enquiry status transition history (max 30)" },
+        "submittedDate": { "type": "string", "maxLength": 40 },
+        "lastUpdatedDate": { "type": "string", "maxLength": 40 },
+        "viewedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "studentId", "studentName", "studentEmail", "studentPhone", "propertyId",
+        "propertyOwnerId", "propertyTitle", "propertyCity", "roomLabel", "intakeTerm",
+        "budgetWeekly", "currency", "university", "visaStatus", "message", "status",
+        "statusHistory", "submittedDate", "lastUpdatedDate", "createdAt", "updatedAt"
+      ]
+    },
+    "PropertyVerification": {
+      "title": "PropertyVerification",
+      "description": "Private provider verification submission and supporting documents strictly isolated to property owner and admin. Inaccessible to students.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "providerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "country": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["not_submitted", "under_review", "verified", "changes_required", "rejected"] },
+        "submissionNotes": { "type": "string", "maxLength": 600 },
+        "adminFeedback": { "type": "string", "maxLength": 600 },
+        "supportingDocuments": { "type": "array", "description": "Up to 8 supporting document metadata records (private)" },
+        "history": { "type": "array", "description": "Chronological verification review history (max 30)" },
+        "submittedAt": { "type": "string", "maxLength": 40 },
+        "lastUpdatedAt": { "type": "string", "maxLength": 40 },
+        "reviewedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "propertyId", "ownerId", "propertyTitle", "providerName", "city", "country",
+        "status", "supportingDocuments", "history", "submittedAt", "lastUpdatedAt",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "MaintenanceBlock": {
+      "title": "MaintenanceBlock",
+      "description": "V11 private room maintenance block strictly scoped to the owning supply partner and admin. Inaccessible to students.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "roomLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "unitsBlocked": { "type": "number" },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "reason": { "type": "string", "minLength": 2, "maxLength": 240 },
+        "internalNotes": { "type": "string", "maxLength": 600 },
+        "createdBy": { "type": "string", "maxLength": 120 },
+        "createdAtIso": { "type": "string", "maxLength": 40 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "propertyId", "ownerId", "propertyTitle", "roomLabel", "unitsBlocked",
+        "startDate", "endDate", "reason", "createdBy", "createdAtIso", "updatedAtIso",
+        "createdAt", "updatedAt"
+      ]
+    },
+    "AvailabilityHistoryEntry": {
+      "title": "AvailabilityHistoryEntry",
+      "description": "V11 append-only availability and inventory audit log scoped to owning supply partner and admin. Inaccessible to students.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyTitle": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "roomLabel": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "dateRangeLabel": { "type": "string", "maxLength": 80 },
+        "previousAvailable": { "type": "number" },
+        "newAvailable": { "type": "number" },
+        "totalInventory": { "type": "number" },
+        "changeType": {
+          "type": "string",
+          "enum": ["manual_update", "bulk_update", "maintenance_created", "maintenance_removed", "booking_confirmed", "booking_released"]
+        },
+        "reason": { "type": "string", "maxLength": 300 },
+        "updatedByUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "updatedByName": { "type": "string", "maxLength": 120 },
+        "updatedAtIso": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "propertyId", "ownerId", "propertyTitle", "roomLabel", "dateRangeLabel",
+        "previousAvailable", "newAvailable", "totalInventory", "changeType",
+        "updatedByUid", "updatedByName", "updatedAtIso", "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles and saved property IDs."
+    },
+    "/admins/{adminId}": {
+      "schema": "AdminMarker",
+      "description": "Server-managed admin allowlist markers."
+    },
+    "/partners/{partnerId}": {
+      "schema": { "$ref": "#/entities/PartnerApplication" },
+      "description": "Supply partner onboarding applications."
+    },
+    "/properties/{propertyId}": {
+      "schema": { "$ref": "#/entities/PropertyListing" },
+      "description": "Publicly readable approved accommodation listings."
+    },
+    "/properties/{propertyId}/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/RoomInventory" },
+      "description": "Granular room inventory scoped to a property listing."
+    },
+    "/enquiries/{enquiryId}": {
+      "schema": { "$ref": "#/entities/StudentEnquiry" },
+      "description": "Student accommodation enquiries scoped to student and property owner."
+    },
+    "/verifications/{propertyId}": {
+      "schema": { "$ref": "#/entities/PropertyVerification" },
+      "description": "Private property verification submissions and documents restricted to property owner and admin."
+    },
+    "/bookings/{bookingId}": {
+      "schema": "BookingRequest",
+      "description": "V6 booking requests scoped to student, property owner, and admin."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": "SupportTicket",
+      "description": "V7 post-booking support tickets scoped to student, property owner, and admin."
+    },
+    "/reviews/{reviewId}": {
+      "schema": "PropertyReview",
+      "description": "V8 verified reviews (reviewId == bookingId). Publicly readable only when published."
+    },
+    "/notifications/{notificationId}": {
+      "schema": "AppNotification",
+      "description": "V9 in-app notifications strictly scoped to recipient and admin."
+    },
+    "/analyticsEvents/{eventId}": {
+      "schema": "AnalyticsEventRecord",
+      "description": "V10 pseudonymous append-only analytics events (zero PII)."
+    },
+    "/maintenanceBlocks/{blockId}": {
+      "schema": { "$ref": "#/entities/MaintenanceBlock" },
+      "description": "V11 private maintenance blocks scoped to owning supply partner and admin."
+    },
+    "/availabilityHistory/{entryId}": {
+      "schema": { "$ref": "#/entities/AvailabilityHistoryEntry" },
+      "description": "V11 append-only availability change audit trail scoped to owning supply partner and admin."
+    }
+  }
+}
